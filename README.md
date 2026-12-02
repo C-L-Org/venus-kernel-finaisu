@@ -25,7 +25,7 @@
 
 ## 快速开始
 
-1. 到 **[Releases](../../releases)** 下载 **[`ak3-susfs-13`](https://github.com/C-L-Org/venus-kernel-finaisu/releases/tag/ak3-susfs-13)**（最新稳定包：**Tracepoint 后端** + FinaSU v1.7.0 + uname procfs 伪装 + **频率抖动修复（强制限速）**）或最新的 `venus-test-*`
+1. 到 **[Releases](../../releases)** 下载 **[`ak3-susfs-14`](https://github.com/C-L-Org/venus-kernel-finaisu/releases/tag/ak3-susfs-14)**（最新稳定包：**Tracepoint 后端** + FinaSU v1.7.0 + uname procfs 伪装 + **5 项稳定性修复**，已移除 s4）或最新的 `venus-test-*`
 2. 进 **TWRP** 刷入或者APP刷入
 3. 重启，打开 FinaSU —— 首屏显示 **「工作中」** 即完成
 
@@ -33,7 +33,8 @@
 
 | 内核内嵌 | 用哪个管理器 |
 |---|---|
-| FinaSU `v1.4.2`（现行主线） | FinaSU v1.4.2 及其后的同签 APK |
+| **FinaSU `v1.7.0`（现行主线，ak3-susfs-11 起）** | 装 **v1.7.0** 管理器 APK（`FinaSU_v1.7.0_33224-release.apk`，见 ak3-susfs-11 release 资产） |
+| FinaSU `v1.6.x`（ak3-susfs-7 ~ 10） | 对应版本的 v1.6.x APK |
 | FinaSU `v1.2.1`（历史构建线 `fix-v121.yml`） | 必须配 v1.2.1 时期的旧 APK，混用会识别失败 |
 
 **确认刷的是自编内核**：`uname -r` 形如 `5.4.302-Neko-CL-g<hash>`；若仍是 `5.4.274-qgki-gcc3ec22f5061`，说明 boot 没刷进去。
@@ -187,7 +188,7 @@ FinaSU v1.4.2 的 ksud 要求内核 SUSFS 版本字符串**精确等于 `v2.3.0`
 | PELT 修复 | `scripts/sched-patches/pelt-force.patch` | schedutil 强制 PELT util 路径（**必需**，否则卡 logo） |
 | 输入提升 | `scripts/sched-patches/s1-input-boost-off.patch` | `cpu-boost` 输入提升主开关默认关：触摸不再拉高 min 频；运行时 `echo 1 > /sys/devices/system/cpu/cpu_boost/input_boost` 可恢复 |
 | IO 推频 | `scripts/sched-patches/s2-io-is-busy-off.patch` | WALT `io_is_busy` 默认 0：IO 等待不再推高频 |
-| 频率抖动 | `scripts/sched-patches/s4-sugov-damping.patch` | QTI `transition_latency=0` 让 schedutil 的 up/down rate limit 全为 0，**且 `/vendor/bin/init.qcom.post_boot.sh` 每次开机把它写回 0**。补丁在 `sugov_up_down_rate_limit()` 里按 `max(当前值, floor)` 强制 up 2ms / down 50ms，另给三簇请求上限 1.6/1.9/2.0GHz；全部可在 `/sys/module/cpufreq_schedutil/parameters/` 运行时调整，上限写 `0` 解除 |
+| 频率抖动 | `scripts/sched-patches/s4-sugov-damping.patch`（**默认不再应用**） | QTI `transition_latency=0` 导致 schedutil 限速全为 0，且 `/vendor/bin/init.qcom.post_boot.sh` 每次开机把 `up/down_rate_limit_us` 写回 0。补丁曾在 `sugov_up_down_rate_limit()` 里强制 up 2ms / down 50ms + 三簇上限 1.6/1.9/2.0GHz，**降抖动有效但实测拖慢开机约 25s**，故 ak3-susfs-14 起从默认构建移除 |
 
 补丁由 `scripts/sched-tune.sh` 在 CI 克隆内核后应用，带幂等与 `git apply --check` 门禁；内核树漂移时显式失败，不静默跳过。三条构建线（`build-susfs.yml` / `build.yml` / `pure.yml`）均已接入，**workflow 默认即省电形态**，无需额外勾选。
 
@@ -198,6 +199,22 @@ FinaSU v1.4.2 的 ksud 要求内核 SUSFS 版本字符串**精确等于 `v2.3.0`
 > **第二个坑（2026-11-07 实机定位）**：管理器升级 v1.5.0 后，若设备上仍是旧版 ksud（v1.4.2），空载亮屏功耗 2.65W；换成匹配的 v1.5.0 ksud（或彻底删掉 ksud）后回到 1.32W。根因不是内核调度，而是管理器与旧 ksud 后台握手重试。因此 AK3 加了「不内嵌时自动清理旧 ksud」逻辑，见第二节。
 
 > 早期在 `power-wip` 分支上试验的 `WQ_POWER_EFFICIENT_DEFAULT` / `SCHED_DEBUG` / `PROFILING` 未纳入正式版：`SCHED_DEBUG` 在最终配置里本就由依赖关系决定（无收益），另两项收益小、且与卡屏问题无关，故不启用。
+
+### 六、稳定性 backport（5 项，ak3-susfs-14 起）
+
+来源 `hushangda/android_kernel_xiaomi_sm8350_venus@5d8a2f29`，由 `scripts/stability-tune.sh` 在 CI 克隆内核后应用（幂等 + `git apply --check` 门禁），补丁在 `scripts/stability-patches/`。
+
+| 补丁 | 文件 | 修复内容 | 与现场现象的对应 |
+|---|---|---|---|
+| s01 | `fs/f2fs/node.c` | `f2fs_need_inode_block_update()` 读 NAT 树补 `node_write` 读锁；fsync 重试补 page mapping 检查 | 用户态整体冻结、IO 不动、无 panic |
+| s02 | `kernel/time/hrtimer.c` | 不往正在下线的 CPU 的 timer base 上 arm，改用 per-CPU CSD 远程重编程 | `PM: suspend entry (s2idle)` 之后不回 |
+| s03 | `kernel/sched/rt.c` | RT 任务可推送性 + self-IPI | — |
+| s04 | `fs/erofs/zdata.c` | `in_atomic()` 换成显式 rcu/preempt 判定（本树无 PCPU_KTHREAD 分支，已适配） | — |
+| s05 | `drivers/block/zram/zram_drv.c` | 写回尺寸加锁 | 内存压力下的回收路径 |
+
+> **风险声明**：这批补丁来自第三方作者，未经上游合并验证。s02 属时钟子系统且为自定义实现，若刷后卡开机应优先怀疑它。回滚包：`ak3-susfs-11`（run62 形态）。
+>
+> **已验证的缺陷**：s01 对应的 `node_write` 缺锁在 `tracepoint` 树上**代码级确认存在**（`f2fs_need_inode_block_update()` 只持 `nat_tree_lock`）。
 
 ### 七、SUSFS Inline 实验（ak3-susfs-8，已回退）
 
@@ -236,7 +253,9 @@ ak3-susfs-8 曾把 `CONFIG_KSU_HOOK_SUSFS_INLINE=y` 的 Inline 直调（`fs/exec
 | `scripts/susfs-version.sh` | SUSFS 版本对齐（v2.1.0 内核如实汇报 v2.3.0 协议，修 ctime 笔误） |
 | `scripts/susfs-uname-proc.sh` | uname procfs 伪装：`/proc/version` 与 `/proc/sys/kernel/{osrelease,version}` 接到 SUSFS uname 缓冲，与 `uname(2)` 保持一致 |
 | `scripts/power-tune.sh` | 默认 governor 改 `schedutil`（含 verify 模式） |
-| `scripts/sched-tune.sh` | 应用 `scripts/sched-patches/*.patch`（幂等 + `git apply --check`） |
+| `scripts/sched-tune.sh` | 应用 `scripts/sched-patches/*.patch`（幂等 + `git apply --check`；s4 已从默认列表移除） |
+| `scripts/stability-tune.sh` | 应用 `scripts/stability-patches/*.patch` 的 5 项稳定性 backport（幂等 + verify 门禁） |
+| `scripts/stability-patches/` | `s01-f2fs-node-nat-locks` / `s02-hrtimer-hotplug-online` / `s03-rt-pushable-self-ipi` / `s04-erofs-atomic-context` / `s05-zram-writeback-lock` |
 | `scripts/sched-patches/` | `pelt-force` / `s1-input-boost-off` / `s2-io-is-busy-off` / `s4-sugov-damping` 四个补丁 |
 | `scripts/venus-selftest.sh` | **刷完自检**：内核身份 / KSU feature / SELinux 域 / governor / zram / 电池 / 补丁日期 / 模块 / dmesg 异常扫描 / boot 备份，输出 PASS-WARN-FAIL 表 |
 | `scripts/collect-logs.sh` | 一键收集日志打包 zip，给别人排错用（dmesg、logcat、pstore、ksud.log 全带） |
@@ -287,7 +306,8 @@ su -c 'sh /sdcard/Download/venus-selftest.sh'
 
 | Tag | 内容 |
 |---|---|
-| **[`ak3-susfs-13`](https://github.com/C-L-Org/venus-kernel-finaisu/releases/tag/ak3-susfs-13)** | **当前稳定版**：**Tracepoint 后端** + FinaSU **v1.7.0** + uname procfs 伪装 + **频率抖动修复（v3）**；基于 run65（内核 `a0c722931` + FinaSU `a85c03a`，30,092,617 B，md5 `bb0f917be8191cc7cbf8f314ad12fe97`）。限速改为**每次调频决策强制生效**（绕过 `/vendor/bin/init.qcom.post_boot.sh` 把 `up/down_rate_limit_us` 写回 0）；实测跳变 24/29 次 → 1/5 次 |
+| **[`ak3-susfs-14`](https://github.com/C-L-Org/venus-kernel-finaisu/releases/tag/ak3-susfs-14)** | **当前稳定版**：**Tracepoint 后端** + FinaSU **v1.7.0** + uname procfs 伪装 + **5 项稳定性 backport**，且**已移除 s4**；基于 run69（内核 `a0c722931` + FinaSU `a85c03a`，30,095,366 B，md5 `35c2c8a565b39f62f2d7bf0fc95f865d`）。补丁：s01 f2fs NAT 锁 / s02 hrtimer hotplug / s03 rt self-IPI / s04 erofs atomic / s05 zram 写回锁 |
+| `ak3-susfs-13` | FinaSU v1.7.0 + Tracepoint + s4 v3（强制限速）：**s4 实测拖慢开机约 25s，已从默认构建移除**，建议升级到 14 |
 | `ak3-susfs-12` | FinaSU v1.7.0 + Tracepoint + 频率抖动修复 v2（基于 run64）：限速只在 init 设置，被厂商脚本覆盖，**建议升级到 13** |
 | `ak3-susfs-11` | FinaSU v1.7.0 + Tracepoint 后端（2026-11-22，基于 run62，含管理器 APK） |
 | `ak3-susfs-10` | FinaSU v1.6.4 + Tracepoint 后端（2026-11-18，基于 run60）：内核 `a0c722931` + FinaSU `ff0e34f`。v1.6.4 新增 SUSFS 优先级 UID 过滤（需 `CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER`，本树未开启，ksud 自动跳过不影响其余功能）、内核符号精确查找 bugfix、管理器界面刷新 |
