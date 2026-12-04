@@ -14,7 +14,7 @@ on:
       kernel_ref:
         description: 'kernel source ref (tracepoint = ONLY supported backend; inline-* branches are archived experiments, do not use for release)'
         required: false
-        default: 'tracepoint'
+        default: 'sync/upstream-run62-20261204'
       disable_preinit:
         description: 'Disable KSU preinit runner (compiled in, off at runtime; default on for 5.4 Inline stability)'
         required: false
@@ -49,6 +49,7 @@ jobs:
           git clone --depth 1 --branch "${{ inputs.kernel_ref || 'main' }}" \
             "https://github.com/${{ inputs.kernel_repo || 'C-L-Org/android_kernel_xiaomi_sm8350_miyume' }}.git" kernel
           echo "kernel HEAD: $(git -C kernel rev-parse --short HEAD)"
+          test "$(git -C kernel rev-parse HEAD)" = "84d6bdb16091341fccec3d4cd737d43d0c45873d"
 
       # 功耗调优：内核调度源码补丁（input boost 默认关、io-is-busy 默认关、
       # schedutil 强制 PELT 信号路径——WALT 信号路径在本机会卡小米 logo）。
