@@ -25,7 +25,7 @@
 
 ## 快速开始
 
-1. 到 **[Releases](../../releases)** 下载 **[`ak3-susfs-14`](https://github.com/C-L-Org/venus-kernel-finaisu/releases/tag/ak3-susfs-14)**（最新稳定包：**Tracepoint 后端** + FinaSU v1.7.0 + uname procfs 伪装 + **5 项稳定性修复**，已移除 s4）或最新的 `venus-test-*`
+1. 到 **[Releases](../../releases)** 下载 **[`ak3-susfs-15`](https://github.com/C-L-Org/venus-kernel-finaisu/releases/tag/ak3-susfs-15)**（最新稳定包：**Tracepoint 后端** + FinaSU **v1.8.2** + uname procfs 伪装 + **5 项稳定性修复**，已移除 s4；AK3 内置 ksud 不再写死旧版本）或最新的 `venus-test-*`
 2. 进 **TWRP** 刷入或者APP刷入
 3. 重启，打开 FinaSU —— 首屏显示 **「工作中」** 即完成
 
@@ -33,7 +33,8 @@
 
 | 内核内嵌 | 用哪个管理器 |
 |---|---|
-| **FinaSU `v1.7.0`（现行主线，ak3-susfs-11 起）** | 装 **v1.7.0** 管理器 APK（`FinaSU_v1.7.0_33224-release.apk`，见 ak3-susfs-11 release 资产） |
+| **FinaSU `v1.8.2`（现行主线，ak3-susfs-15 起）** | 装 **v1.8.2** 管理器 APK（`FinaSU_v1.8.2_33244-release.apk`，与内核包一起放在 ak3-susfs-15 release 资产里） |
+| FinaSU `v1.7.0`（ak3-susfs-11 ~ 14） | 装 **v1.7.0** 管理器 APK（`FinaSU_v1.7.0_33224-release.apk`，见 ak3-susfs-11 release 资产） |
 | FinaSU `v1.6.x`（ak3-susfs-7 ~ 10） | 对应版本的 v1.6.x APK |
 | FinaSU `v1.2.1`（历史构建线 `fix-v121.yml`） | 必须配 v1.2.1 时期的旧 APK，混用会识别失败 |
 
@@ -112,7 +113,7 @@ ccflags-y += -include $(srctree)/include/linux/ksu54_compat.h
 
 本树**自带** SUSFS v2.1.0（源码在 `fs/susfs.c` 等，不从上游下载），`scripts/susfs-setup.sh` 负责把它接进 FinaSU 与 5.4 内核。
 
-FinaSU v1.4.2 的 ksud 要求内核 SUSFS 版本字符串**精确等于 `v2.3.0`**，否则判定 `unknown_protocol`，管理器 SUSFS 页只读、全功能不可用。FinaSU v1.6.1 的 ksud 接受 `v2.3.0` 与 `v2.4.0`（v2.4.0 需要内核 SELinux hide 重构契约，本树暂未升级，保持 v2.3.0）。v2.1.0 与 v2.3.0 的用户态协议完全兼容（23 个 `CMD_SUSFS_*` 编号逐一相同、`st_susfs_*` wire 结构布局一致，差异只在内核内部实现）。因此 `scripts/susfs-version.sh` 让内核如实汇报 `v2.3.0`，并顺手修掉 v2.1.0 的 `KSTAT_SPOOF_CTIME_TV_SEC (1 < 8)` 笔误（应为 `(1 << 8)`）。
+FinaSU v1.4.2 的 ksud 要求内核 SUSFS 版本字符串**精确等于 `v2.3.0`**，否则判定 `unknown_protocol`，管理器 SUSFS 页只读、全功能不可用。FinaSU v1.6.1 与 v1.8.2 的 ksud 接受 `v2.3.0` 与 `v2.4.0`（v2.4.0 需要内核 SELinux hide 重构契约，本树暂未升级，保持 v2.3.0）。v2.1.0 与 v2.3.0 的用户态协议完全兼容（23 个 `CMD_SUSFS_*` 编号逐一相同、`st_susfs_*` wire 结构布局一致，差异只在内核内部实现）。因此 `scripts/susfs-version.sh` 让内核如实汇报 `v2.3.0`，并顺手修掉 v2.1.0 的 `KSTAT_SPOOF_CTIME_TV_SEC (1 < 8)` 笔误（应为 `(1 << 8)`）。
 
 钩子后端：**Tracepoint**（ak3-susfs-9 起默认，`su` 正常）。Inline 后端（ak3-susfs-8）实测 `su` 失效（`su -c id` 仍 `uid=2000`），已回退并记录于 [docs/inline-su-issue.md](docs/inline-su-issue.md)（候选修复方向见第七节）。
 
@@ -306,8 +307,9 @@ su -c 'sh /sdcard/Download/venus-selftest.sh'
 
 | Tag | 内容 |
 |---|---|
-| **[`ak3-susfs-14`](https://github.com/C-L-Org/venus-kernel-finaisu/releases/tag/ak3-susfs-14)** | **当前稳定版**：**Tracepoint 后端** + FinaSU **v1.7.0** + uname procfs 伪装 + **5 项稳定性 backport**，且**已移除 s4**；基于 run69（内核 `a0c722931` + FinaSU `a85c03a`，30,095,366 B，md5 `35c2c8a565b39f62f2d7bf0fc95f865d`）。补丁：s01 f2fs NAT 锁 / s02 hrtimer hotplug / s03 rt self-IPI / s04 erofs atomic / s05 zram 写回锁 |
-| `ak3-susfs-13` | FinaSU v1.7.0 + Tracepoint + s4 v3（强制限速）：**s4 实测拖慢开机约 25s，已从默认构建移除**，建议升级到 14 |
+| **[`ak3-susfs-15`](https://github.com/C-L-Org/venus-kernel-finaisu/releases/tag/ak3-susfs-15)** | **当前稳定版（latest）**：**Tracepoint 后端** + FinaSU **v1.8.2** + uname procfs 伪装 + **5 项稳定性 backport**，**已移除 s4**，**AK3 内置 ksud 改为按管理器 release 动态解析**（不再写死旧版本）；基于 run71（内核 `84d6bdb` + FinaSU `v1.8.2`=`0383600`，30,104,662 B，sha256 `05aff5fa…`），同 release 内附 `FinaSU_v1.8.2_33244-release.apk`。真机验证：root `uid 0` / context `ksu`、ksud 1.8.2 uapi6 与安装包 `libksud.so` 逐字节一致、SUSFS v2.3.0 compatible 且 hide_mounts/logging/uname 已生效 |
+| [`ak3-susfs-14`](https://github.com/C-L-Org/venus-kernel-finaisu/releases/tag/ak3-susfs-14) | 上一稳定版：**Tracepoint 后端** + FinaSU **v1.7.0** + uname procfs 伪装 + **5 项稳定性 backport**，已移除 s4；基于 run69（内核 `a0c722931` + FinaSU `a85c03a`，30,095,366 B，md5 `35c2c8a565b39f62f2d7bf0fc95f865d`）。补丁：s01 f2fs NAT 锁 / s02 hrtimer hotplug / s03 rt self-IPI / s04 erofs atomic / s05 zram 写回锁 |
+| `ak3-susfs-13` | FinaSU v1.7.0 + Tracepoint + s4 v3（强制限速）：**s4 实测拖慢开机约 25s，已从默认构建移除**，建议升级到 15 |
 | `ak3-susfs-12` | FinaSU v1.7.0 + Tracepoint + 频率抖动修复 v2（基于 run64）：限速只在 init 设置，被厂商脚本覆盖，**建议升级到 13** |
 | `ak3-susfs-11` | FinaSU v1.7.0 + Tracepoint 后端（2026-11-22，基于 run62，含管理器 APK） |
 | `ak3-susfs-10` | FinaSU v1.6.4 + Tracepoint 后端（2026-11-18，基于 run60）：内核 `a0c722931` + FinaSU `ff0e34f`。v1.6.4 新增 SUSFS 优先级 UID 过滤（需 `CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER`，本树未开启，ksud 自动跳过不影响其余功能）、内核符号精确查找 bugfix、管理器界面刷新 |
@@ -354,6 +356,7 @@ su -c 'sh /sdcard/Download/venus-selftest.sh'
 | 春秋探测器报「zygote 有 selinuxfs 权限」 | 对 `/sys/fs/selinux/access` 的写没有按原生语义返回 `EACCES`（用了 `-EINVAL` 或随机化 type） |
 | 春秋探测器报 `direct syscall and libc views disagree` | 对特权域也一律拒绝 → 只对非特权域拒绝 |
 | 春秋报 `system_server execmem` / `zygote -> adb_data_file search` | type 层已拦住，探测器下探到 access 规则位 → `ksu54_mask_avd()` 掩码 |
+| 探测器报 `adbd -> adbroot binder` | 该 allow 来自当前 ROM 的 `system_ext_sepolicy.cil`（`(allow adbd adbroot (binder (call)))`、`adbroot_service`），**不是本内核或 FinaSU 引入**；`selinux_hide` 只处理 KSU 自身的 type/access 探测，不负责删 ROM 策略 |
 | 改了 SELinux 代码但行为没变、`dmesg \| grep ksu54` 全空 | `susfs-setup.sh` 中途退出，后续 step 未执行 → 检查 CI 日志有没有 `=== [SUSFS] step4g` |
 | `fatal error: 'linux/pgtable.h' file not found` | 5.8 才拆出的头文件，5.4 没有 → 交给头文件法兜底 |
 | `undefined symbol: ksu_handle_devpts` 等 | vendor 树仍带旧 hook，FinaSU 已不实现 → 补签名精确匹配的 stub |
