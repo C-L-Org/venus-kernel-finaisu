@@ -54,6 +54,7 @@ jobs:
           git clone --depth 1 --branch "${{ inputs.kernel_ref || 'main' }}" \
             "https://github.com/${{ inputs.kernel_repo || 'C-L-Org/android_kernel_xiaomi_sm8350_miyume' }}.git" kernel
           echo "kernel HEAD: $(git -C kernel rev-parse --short HEAD)"
+          test "$(git -C kernel rev-parse HEAD)" = "84d6bdb16091341fccec3d4cd737d43d0c45873d"
 
       # 功耗调优：内核调度源码补丁（input boost 默认关、io-is-busy 默认关、
       # schedutil 强制 PELT 信号路径——WALT 信号路径在本机会卡小米 logo）。
@@ -113,6 +114,24 @@ jobs:
           DISABLE_SUSFS="${{ inputs.disable_susfs || 'false' }}" \
             bash ci/scripts/preflight.sh "$PWD/kernel"
 
+      - name: Verify stock SELinux hide test isolation
+        run: |
+          mkdir -p test-evidence
+          git -C kernel rev-parse HEAD > test-evidence/kernel-commit.txt
+          git -C kernel/KernelSU rev-parse HEAD > test-evidence/finasu-commit.txt
+          cp kernel/KernelSU/kernel/feature/selinux_hide.c test-evidence/
+          cp kernel/include/linux/susfs.h test-evidence/
+          cp kernel/security/selinux/selinuxfs.c test-evidence/
+          cp kernel/security/selinux/ss/services.c test-evidence/
+          ! grep -q 'ksu54: enable real selinux_hide under SUSFS\|ksu54: drop SUSFS no-op shortcut\|ksu54: ctx-write' kernel/KernelSU/kernel/feature/selinux_hide.c
+          ! grep -q 'ksu54_snapshot_native_types' kernel/KernelSU/kernel/selinux/rules.c
+          grep -q '^#define SUSFS_VERSION "v2.3.0"' kernel/include/linux/susfs.h
+          grep -q '^#ifndef KSU_SELINUX_HIDE_RUNTIME' kernel/KernelSU/kernel/feature/selinux_hide.c
+      - name: Upload SELinux test source evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: selinux-hide-stock-source-evidence
+          path: test-evidence/
       # ksud 不在时把 su 变成 /system/bin/sh（SukiSU 同款拦不住 root）。
       - name: Fallback su -> /system/bin/sh when ksud missing
         run: |
@@ -506,7 +525,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: venus-test-${{ github.run_number }}
-          name: venus FinaSU kernel test build
+          name: venus SUSFS 2.3 stock SELinux hide test
           body: |
             venus (Xiaomi 11) FinaSU built-in - TEST BUILD
 
@@ -516,6 +535,9 @@ jobs:
             - KSU_SECOND_SIGNATURE_RELEASE=1 (slot2 = FinaSU release key, size 716)
             - preflight v2: 5.4 shim headers + global -include + devpts/umount retarget
             - Package: AnyKernel3 zip
+            - SELinux test: local SUSFS bypass and native-type/access filters OMITTED; official v1.8.2 logic retained
+            - Kernel source: 84d6bdb16091341fccec3d4cd737d43d0c45873d
+            - CI baseline: 1fce0b8e5c99c8ead9386805f34e34ed628d6d82
             - FinaSU release: ${{ env.FINASU_TAG }}
             - ksud embedded: ${{ env.KSUD_EMBED || 'false' }}
             ${{ inputs.disable_preinit == true && '- preinit: DISABLED - initrc/*.rc, preinit/ and some early sync will NOT work (official doc)' || '- preinit: enabled (KSU_REQUIRE_PREINIT=1)' }}
