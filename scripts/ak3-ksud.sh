@@ -64,32 +64,7 @@ ksud_install() {
     ui_print "! /data/adb not writable";
   fi
 
-  # 总是再往 sdcard 放一份（兼作备份与兜底安装）
-  SD="";
-  for d in /data/media/0 /sdcard /external_sd /storage/emulated/0; do
-    if [ -d "$d/Download" ]; then
-      SD="$d";
-      break;
-    fi
-  done
-  if [ -n "$SD" ]; then
-    cp -f "$KS" "$SD/Download/ksud" 2>/dev/null && chmod 755 "$SD/Download/ksud" 2>/dev/null;
-    if [ "$OK" = "0" ]; then
-      ui_print "  - ksud -> $SD/Download/ksud";
-      printf "%s\n" \
-        "#!/system/bin/sh" \
-        "# run once after boot with root: su -c sh /sdcard/Download/ksud-install.sh" \
-        "SRC=/sdcard/Download/ksud" \
-        "[ -f \$SRC ] || exit 1" \
-        "mkdir -p /data/adb/ksu/bin" \
-        "cp -f \$SRC /data/adb/ksud && chmod 755 /data/adb/ksud && chown 0:0 /data/adb/ksud" \
-        "ln -sf /data/adb/ksud /data/adb/ksu/bin/ksud" \
-        "chmod 700 /data/adb/ksu /data/adb/ksu/bin" \
-        "echo done" > "$SD/Download/ksud-install.sh";
-      chmod 755 "$SD/Download/ksud-install.sh" 2>/dev/null;
-      ui_print "  - after boot: su -c sh /sdcard/Download/ksud-install.sh";
-    fi
-  fi
+  # 不再向共享存储复制 ksud 或生成安装脚本；正常安装由 AK3 直接写入 /data/adb。
   ui_print " ";
   return 0;
 }
