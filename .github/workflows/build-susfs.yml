@@ -67,6 +67,10 @@ jobs:
           git clone --depth 1 --branch "$FINASU_TAG" \
             https://github.com/LyraVoid/FinaSU.git kernel/KernelSU
           echo "FinaSU HEAD: $(git -C kernel/KernelSU rev-parse --short HEAD)"
+          # venus: allow shell (uid 2000) su — FinaSU release defaults allow_shell=false,
+          # which blocks 'adb shell su' entirely (allowlist never grants shell).
+          sed -i 's/^bool allow_shell = false;$/bool allow_shell = true;/' kernel/KernelSU/kernel/core/init.c
+          grep -n "allow_shell" kernel/KernelSU/kernel/core/init.c | head -3
 
       - name: Patch FinaSU Inline sucompat (basename match + kernel fd exec)
         run: |
