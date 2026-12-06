@@ -133,7 +133,7 @@ SUSFS_SELINUX_HOOKS := $(shell \
 |---|---|
 | `/proc/susfs_avc_spoof` | 读写 AVC log spoofing 状态（`echo 1/0` 开关） |
 | `/proc/susfs_hide_modules` | 写模块名列表（每行一个，最多 16 个），`/proc/modules` 显示过滤**真实生效** |
-| `/proc/susfs_hide_mounts` | 写挂载前缀列表；**实际 `/proc/mounts` 过滤未启用**（见下），节点保留供管理器显示 |
+| `/proc/susfs_hide_mounts` | 写挂载前缀列表（每行一个，最多 16 个），`/proc/mounts` + `/proc/self/mountinfo` 显示过滤**真实生效**（GFP_ATOMIC 安全版） |
 
 > 节点权限必须为 **0666**：管理器用写模式 open 探测，0444 会被判为「不可用」。
 
@@ -144,10 +144,11 @@ SUSFS_SELINUX_HOOKS := $(shell \
 
 > 注意：FinaSU v1.8.1（run71 时代）没有这些检查，所以旧版 adb shell su 正常；这是 v1.8.2 的行为变化，不是 SUSFS 2.4 引入的。
 
-**已知限制**：
+**实现说明（proc 节点与过滤）**：
 
-- **隐藏挂载前缀**：实际 `/proc/mounts` 过滤需要在 `namespace_lock` 内取挂载路径，`GFP_KERNEL` + `d_path()` 会导致启动死锁（实测卡一屏），已移除实际过滤，仅保留 proc 节点供管理器显示可用。
-- **隐藏模块名称**：`/proc/modules` 过滤真实生效（`m_show()` 过滤），但 builtin 内核对第三方 LKM 模块才有实际意义。
+- **隐藏挂载前缀**：真实生效。`fs/proc_namespace.c` 的 `susfs_show_vfsmnt()` / `susfs_show_mountinfo()` 里用 `GFP_ATOMIC` 拿页 + `d_path()` 只读遍历做前缀匹配，然后 `return 0` 跳过该挂载。`show` 回调运行在 `namespace_lock` 内**不能睡眠**——早期用 `GFP_KERNEL` 版本会死锁卡一屏，已改为 `GFP_ATOMIC`（`d_path` 只拿 rename_lock 读序，不与 namespace_lock 反向嵌套）。
+- **隐藏模块名称**：真实生效。`kernel/module.c` 的 `m_show()` 里按列表过滤，`/proc/modules` 不再显示匹配的模块（builtin 内核对第三方 LKM 模块才有实际意义）。
+- **AVC 伪装**：proc 节点可读写（`echo 1/0 > /proc/susfs_avc_spoof`），管理器显示可用。
 
 ### 五、SELinux 隐藏（5.7+ API 的 5.4 backport，双层拦截）
 
@@ -278,7 +279,7 @@ su -c 'sh /sdcard/Download/venus-selftest.sh'
 | **「安全 → 隐藏 SELinux 修改」灰掉 / 不可用** | `selinuxfs.c` 缺 `[SEL_ACCESS] = handle_sel_write_access`（FinaSU v1.8.2 的 Kbuild grep 检测五项，缺一即灰）；本树已补齐 |
 | **`adb shell su` 返回 `uid=2000(shell)`** | FinaSU v1.8.2 默认 `allow_shell=false` + `shell_su_adb_only`；CI 已 patch `allow_shell=true` + `allowed_for_su` 放行 uid 2000 |
 | **刷入后直接进 fastboot** | 2.4 的 SELinux 改动若直接改全局函数（`string_to_context_struct` / `security_compute_av_user`）会污染 init 早期路径；必须用新增独立函数（本树已按上游结构实现） |
-| **卡一屏（开机 logo 卡死）** | 挂载前缀过滤在 `namespace_lock` 内用 `GFP_KERNEL` + `d_path()` 死锁；已移除实际过滤。其余卡一屏优先看下面两条 |
+| **卡一屏（开机 logo 卡死）** | 早期挂载前缀过滤用 `GFP_KERNEL` + `d_path()` 在 `namespace_lock` 内睡眠会死锁；现版本已改 `GFP_ATOMIC`，正常。其余卡一屏优先看下面两条 |
 | 卡第一屏 / 黑屏重启 | 内核树 hook 调用点来自 v1.2.1 时代，却拼了 master 的实现（签名、符号名全对不上） |
 | 卡小米 logo（recovery 可进、非 panic） | 默认 governor 设了 `schedutil` 却没应用 `pelt-force` 补丁：WALT util 信号路径早期挂死 → 应用 PELT 补丁，或回退 `conservative`/`performance` |
 | FinaSU 报「获取 Root 失败」 | `/data/adb/ksud` 缺失 + Android 16 seccomp 拦 reboot syscall → 内核 fallback + AK3 内置 ksud 双保险 |
