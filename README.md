@@ -287,7 +287,7 @@ su -c 'sh /sdcard/Download/venus-selftest.sh'
 | 刷完首次开机模块全失效、root 正常，重启两次才恢复 | 用了 `embed_ksud=false`：首次开机没有 ksud，模块（依赖 ksud 的 post-fs-data overlay 挂载）全部未加载；管理器装好匹配版本后需再重启一到两次。默认 `embed_ksud=true` 不会出现 |
 | SUSFS 页只读 / `unknown_protocol` | 内核汇报的版本字符串 ≠ `v2.4.0` → `susfs-version.sh` 对齐（兼容任意 `vX.Y.Z`） |
 | 管理器不识别 / 全功能不可用 | 管理器 APK 与内核内嵌签名/版本不对应（本包要求 FinaSU v1.8.2 管理器） |
-| SUSFS 页面「隐藏模块名称 / 隐藏挂载前缀」不可用 | 管理器通过 `/proc/susfs_hide_*` 节点探测；builtin 已补节点（0666）。隐藏模块过滤真实生效，挂载前缀仅显示 |
+| SUSFS 页面「隐藏模块名称 / 隐藏挂载前缀」不可用 | 管理器通过 `/proc/susfs_hide_*` 节点探测；builtin 已补节点（0666）。两项过滤均真实生效（模块名 /proc/modules、挂载前缀 /proc/mounts+mountinfo） |
 | 春秋探测器报「zygote 有 selinuxfs 权限」 | 对 `/sys/fs/selinux/access` 的写没有按原生语义返回 `EACCES`（用了 `-EINVAL` 或随机化 type） |
 | 春秋探测器报 `direct syscall and libc views disagree` | 对特权域也一律拒绝 → 只对非特权域拒绝 |
 | 春秋报 `system_server execmem` / `zygote -> adb_data_file search` | type 层已拦住，探测器下探到 access 规则位 → `ksu54_mask_avd()` 掩码 |
