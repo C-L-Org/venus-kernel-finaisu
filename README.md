@@ -1,11 +1,13 @@
 # venus-kernel-finaisu
 
-> 小米 11（venus / SM8350）的5.4 非 GKI 内核😋，内置了 [FinaSU](https://github.com/LyraVoid/FinaSU)。
+> 小米 11（venus / SM8350）的 5.4 非 GKI 内核😋，内置了 [FinaSU](https://github.com/LyraVoid/FinaSU) 与 **SUSFS 2.4.0**。
 >
 >
 > 一切改动都来自公开上游，肥鱼和鸡皮体参与了搭建、排错与文档撰写。
 >
 > ⚠️刷机风险自负，你应该知道你在做什么
+
+**最新稳定版：`ak3-susfs-16`** —— SUSFS 2.4.0 全功能移植 + FinaSU v1.8.2（2026-12-06）
 
 ---
 
@@ -20,16 +22,18 @@
 | Android | 广泛兼容澎湃和类原生 |
 | 工具链 | ZyCromerZ Clang 14.0.6 |
 | 内核类型 | **非 GKI**，vendor 树 |
+| Root | FinaSU **v1.8.2**（Tracepoint 后端） |
+| SUSFS | **v2.4.0**（上游 pin `ec03d0c`，SELinux native hooks） |
 
 ---
 
 ## 快速开始
 
-1. 到 **[Releases](../../releases)** 下载最新稳定包
-2. 进 **TWRP** 刷入或者APP刷入
+1. 到 **[Releases](../../releases)** 下载最新稳定包（`ak3-susfs-*`）
+2. 进 **TWRP** 刷入或者 APP 刷入
 3. 重启，打开 FinaSU —— 首屏显示 **「工作中」** 即完成
 
-**管理器版本要对上**：内核编入的是 FinaSU 的管理器签名与协议版本，管理器 APK 与内核不匹配时会表现为「不识别 / 只读」。
+**管理器版本要对上**：内核编入的是 FinaSU 的管理器签名与协议版本（v1.8.2 + SUSFS v2.4.0 协议），管理器 APK 与内核不匹配时会表现为「不识别 / 只读 / 不支持」。
 
 ---
 
@@ -88,20 +92,73 @@ ccflags-y += -include $(srctree)/include/linux/ksu54_compat.h
 
 落地校验：`/data/adb/ksud` 7717840 B，md5 `2c5fc89e…`，SELinux 上下文 `u:object_r:ksu_file:s0`（由 ksud 运行时自动重设）。
 
-### 三、SUSFS 集成与协议对齐（v2.3.0）
+### 三、SUSFS 集成与协议对齐（v2.4.0）
 
-本树**自带** SUSFS v2.3.0，`scripts/susfs-setup.sh` 负责把它接进 FinaSU 与 5.4 内核。
+本树**自带** SUSFS **v2.4.0**（上游 [susfs4ksu](https://gitlab.com/simonpunk/susfs4ksu) pin `ec03d0c`，2026-11-09，分支 `gki-android15-6.6`），`scripts/susfs-setup.sh` 负责把它接进 FinaSU 与 5.4 内核；`scripts/susfs-version.sh` 保证内核如实汇报 **v2.4.0** 协议。
 
 > 历史现象：早期版本 SUSFS 一直报「未知协议」，dmesg 里 `show_version` / `show_variant` / `get_enabled_features` 均 `ret:0`（内核能响应 ioctl），最终定位为版本字符串不一致 —— 已由 `susfs-version.sh` 彻底解决，不是集成方式问题。
+>
+> v2.4.0 pin 与上游 master 的差异：master（12-05，`58c8f258`）已包含 v2.5 早期改动（`sus_path_uid_filter` 等），与 FinaSU v1.8.2 管理器协议不对应，故**锁定 `ec03d0c`**。
 
-### 四、SELinux 隐藏（5.7+ API 的 5.4 backport，双层拦截）
+### 四、SUSFS 2.4 全功能移植（ak3-susfs-16）
+
+SUSFS 2.4 的核心变化是 **SELinux hide 从驱动移入 `security/selinux`**（native hooks），这是 5.4 移植工作量最大的部分：
+
+| 文件 | 改动 |
+|---|---|
+| `fs/susfs.c` | 升级到 v2.4.0 pin：`sus_type` 注册、`avd_allowed` 伪装、`PRIORITY_UID_FILTER`、sus_path / sus_kstat / open_redirect / sus_map 全功能；5.4 适配（fsnotify `handle_event` 分支、`susfs_get_data_path` 兼容 readdir） |
+| `security/selinux/ss/services.c` | **新增独立函数**：`susfs_string_to_context_struct()`、`susfs_security_context_to_sid_core()`、`susfs_security_compute_av_user()`；**原 `string_to_context_struct` / `security_compute_av_user` 零改动** |
+| `security/selinux/hooks.c` | `setprocattr` 劫持（`handle_selinux_setprocattr`）；5.4 适配：`avc_has_perm` / `security_bounded_transition` 补 `&selinux_state` |
+| `security/selinux/selinuxfs.c` | `context` 与 **`access`** 双劫持（`handle_sel_write_context` + `handle_sel_write_access`）；5.4 适配：`security_context_to_sid_force` 补 `&selinux_state` |
+| `block/ioprio.c` / `kernel/sys.c` | PRIORITY_UID_FILTER 调用点 |
+
+**踩过的坑（fastboot 级）**：2.4 的 SELinux 改动**不能直接改全局函数**——早期版本直接给 `string_to_context_struct` 加 sus_type 检查、给 `security_compute_av_user` 加 avd spoof，污染了 init 早期 setcon/policy 加载与全局权限检查路径，**直接进 fastboot**。正确做法是与上游一致：**新增独立函数，只被 susfs 自己的接口调用**。
+
+**FinaSU v1.8.2 的 Kbuild 检测**（决定「隐藏 SELinux 修改」是否可用）：
+
+```makefile
+SUSFS_SELINUX_HOOKS := $(shell \
+  grep -Eq '^[[:space:]]*\[SEL_CONTEXT\][[:space:]]*=[[:space:]]*handle_sel_write_context,' selinuxfs.c && \
+  grep -Eq '^[[:space:]]*\[SEL_ACCESS\][[:space:]]*=[[:space:]]*handle_sel_write_access,'  selinuxfs.c && \
+  grep -q 'ksu_selinux_hide_running' selinuxfs.c && \
+  grep -q 'ksu_selinux_hide_running' hooks.c && \
+  grep -Eq 'LSM_HOOK_INIT\(setprocattr,[[:space:]]*handle_selinux_setprocattr\)' hooks.c && echo y)
+```
+
+缺任何一项 → `KSU_SUSFS_HAS_SELINUX_HOOKS` 不定义 → **管理器「安全 → 隐藏 SELinux 修改」灰掉**。本树五项齐全。
+
+**管理器显示对齐（proc 节点）**：FinaSU v1.8.2 的管理器通过 `open("/proc/<node>", write)` 探测能力，因此内核额外提供：
+
+| 节点 | 作用 |
+|---|---|
+| `/proc/susfs_avc_spoof` | 读写 AVC log spoofing 状态（`echo 1/0` 开关） |
+| `/proc/susfs_hide_modules` | 写模块名列表（每行一个，最多 16 个），`/proc/modules` 显示过滤**真实生效** |
+| `/proc/susfs_hide_mounts` | 写挂载前缀列表；**实际 `/proc/mounts` 过滤未启用**（见下），节点保留供管理器显示 |
+
+> 节点权限必须为 **0666**：管理器用写模式 open 探测，0444 会被判为「不可用」。
+
+**adb shell su**：FinaSU v1.8.2 release 默认 `allow_shell=false`，且新增 `shell_su_adb_only` / `is_adbd` sid 检查，导致 `adb shell su` 返回 `uid=2000(shell)`。CI 构建时自动 patch：
+
+- `kernel/core/init.c`：`allow_shell = false` → `true`
+- `kernel/supercall/perm.c`：`allowed_for_su()` 对 uid 2000 直接放行
+
+> 注意：FinaSU v1.8.1（run71 时代）没有这些检查，所以旧版 adb shell su 正常；这是 v1.8.2 的行为变化，不是 SUSFS 2.4 引入的。
+
+**已知限制**：
+
+- **隐藏挂载前缀**：实际 `/proc/mounts` 过滤需要在 `namespace_lock` 内取挂载路径，`GFP_KERNEL` + `d_path()` 会导致启动死锁（实测卡一屏），已移除实际过滤，仅保留 proc 节点供管理器显示可用。
+- **隐藏模块名称**：`/proc/modules` 过滤真实生效（`m_show()` 过滤），但 builtin 内核对第三方 LKM 模块才有实际意义。
+
+### 五、SELinux 隐藏（5.7+ API 的 5.4 backport，双层拦截）
 
 5.4 没有 `struct selinux_policy`（5.7 才引入），早期的兼容层直接把 `selinux_hide` 整块 stub 成空实现，等于该功能不存在。现在改为**真正的 backport**，并且行为语义按探测器文档对齐：
 
 探测器不是单点检查，而是**分层的**：`type 名存在性` → `access 规则位` → `status/sequence 自洽` → `重复性 / syscall-libc 交叉比对`。所以这里按层拦截。
 
+v2.4.0 起 SELinux hide 的 native hooks 走 `security/selinux/{services,hooks,selinuxfs}.c`（见上一节），FinaSU 侧只保留 `selinux_hide` 运行时状态管理。
 
-### 五、功耗调优（已启用，实机验证）
+
+### 六、功耗调优（已启用，实机验证）
 
 **原因**：`venus_defconfig` 未设置默认 governor，Kconfig 会兜底成 `performance` —— 8 核恒满频，日常功耗/发热偏高。
 
@@ -129,7 +186,7 @@ ccflags-y += -include $(srctree)/include/linux/ksu54_compat.h
 补丁由 `scripts/sched-tune.sh` 在 CI 克隆内核后应用，带幂等与 `git apply --check` 门禁；内核树漂移时显式失败，不静默跳过。三条构建线（`build-susfs.yml` / `build.yml` / `pure.yml`）均已接入，**workflow 默认即省电形态**，无需额外勾选。
 
 
-### 六、稳定性 backport（5 项，ak3-susfs-14 起）
+### 七、稳定性 backport（5 项，ak3-susfs-14 起）
 
 来源 `hushangda/android_kernel_xiaomi_sm8350_venus@5d8a2f29`，由 `scripts/stability-tune.sh` 在 CI 克隆内核后应用（幂等 + `git apply --check` 门禁），补丁在 `scripts/stability-patches/`。
 
@@ -145,15 +202,13 @@ ccflags-y += -include $(srctree)/include/linux/ksu54_compat.h
 >
 > **已验证的缺陷**：s01 对应的 `node_write` 缺锁在 `tracepoint` 树上**代码级确认存在**（`f2fs_need_inode_block_update()` 只持 `nat_tree_lock`）。
 
-### 七、SUSFS Inline 实验（ak3-susfs-8，已回退）
+### 八、SUSFS Inline 实验（已归档，勿用于发布）
 
-ak3-susfs-8 曾把 `CONFIG_KSU_HOOK_SUSFS_INLINE=y` 的 Inline 直调（`fs/exec.c`、`fs/open.c`、`fs/stat.c` 等，`check_susfs_inline.sh` 门禁通过）合入，并在运行时关闭 preinit runner（`ksu_preinit_enabled=false`）。
+Inline 直调后端（`CONFIG_KSU_HOOK_SUSFS_INLINE=y`）已被上游标记为 **archived**（`65dae10 docs: mark Inline backend as archived (Tracepoint only)`）。`venus_defconfig` 现为 **Tracepoint 默认后端**（与 `ak3-susfs-15` 稳定版一致）。
 
-**实测问题**：Inline 下 `su` 失效 —— `su -c id` 仍返回 `uid=2000(shell)`。dmesg 显示 sucompat 执行（`direct exec su -> ksud (fd)`）、ksud 启动（`ksu fd installed`），但最终 uid 未提升。最可疑的是 profile 的 `NO_NEW_PRIVS` 标签 → `TIF_KSU_DISABLE_ESCAPE_WITH_ROOT` 与 Inline 的 fd-exec 路径交互（Tracepoint 走 syscall 入口，不受影响）。
+**实测问题（历史）**：Inline 下 `adb shell su` 失效 —— `su -c id` 返回 `uid=2000(shell)`；dmesg 显示 sucompat 执行（`direct exec su -> ksud (fd)`）、ksud 启动（`ksu fd installed`），但最终 uid 未提升。推测与 Inline fd-exec 路径和 `NO_NEW_PRIVS` / `TIF_KSU_DISABLE_ESCAPE_WITH_ROOT` 交互有关；FinaSU v1.8.2 的 Inline sucompat 还带 `inline_ksud_exists()`（`kern_path` 查 `/data/adb/ksud`）等额外检查，排查成本高。
 
-**ak3-susfs-9 起已回退 Tracepoint**（workflow `kernel_ref=tracepoint`，内核 `a0c722931`），`su` 恢复正常。
-
-**Inline 修复记录**：[docs/inline-su-issue.md](docs/inline-su-issue.md)（候选修复方向 + 作者的 `fix/inline-su-early` / `fix/inline-su-swap` 分支）。
+**结论**：发布线固定 **Tracepoint**；`kernel_ref` 参数里 `inline-*` 分支仅作实验，禁止出包。Inline 修复记录：[docs/inline-su-issue.md](docs/inline-su-issue.md)。
 
 
 ---
@@ -166,7 +221,7 @@ ak3-susfs-8 曾把 `CONFIG_KSU_HOOK_SUSFS_INLINE=y` 的 Inline 直调（`fs/exec
 
 | 文件 | 作用 |
 |---|---|
-| `build-susfs.yml` | **现行主线**：FinaSU + SUSFS + preflight v2 + 功耗调优（PELT）+ 默认内嵌匹配版本 ksud（AK3 覆写旧版）；带 `disable_preinit` / `disable_susfs` 诊断开关，发布 `venus-test-<n>` |
+| `build-susfs.yml` | **现行主线**：FinaSU v1.8.2 + SUSFS 2.4.0 + preflight v2 + 功耗调优（PELT）+ 默认内嵌匹配版本 ksud（AK3 覆写旧版）；带 `disable_preinit` / `disable_susfs` 诊断开关，发布 `venus-test-<n>` |
 | `build.yml` | 上一代主线：FinaSU + SUSFS（走 `susfs-setup.sh`，无 preflight v2 / 无版本对齐）+ 功耗调优，发布 `test-run-<n>` |
 | `pure.yml` | 不带 root 的纯净内核（同样接功耗调优），用于排查与回退 |
 | `pack.yml` / `pack-pure.yml` | 不重编，直接对已有 run 的 artifact 重新打 AK3 包 |
@@ -179,7 +234,7 @@ ak3-susfs-8 曾把 `CONFIG_KSU_HOOK_SUSFS_INLINE=y` 的 Inline 直调（`fs/exec
 | `scripts/preflight.sh` | **现行** 5.4 兼容层施工（头文件壳、`-include` 注入、桩函数对象迁移、前置校验） |
 | `scripts/ksu54-compat.h` | 兼容头本体（被 `-include` 全局注入） |
 | `scripts/susfs-setup.sh` | SUSFS 5.4 移植（接进 FinaSU 与内核树） |
-| `scripts/susfs-version.sh` | SUSFS 版本对齐（v2.1.0 内核如实汇报 v2.3.0 协议，修 ctime 笔误） |
+| `scripts/susfs-version.sh` | SUSFS 版本对齐（v2.4.0 协议；兼容任意 `vX.Y.Z` 字符串，修 ctime 笔误） |
 | `scripts/susfs-uname-proc.sh` | uname procfs 伪装：`/proc/version` 与 `/proc/sys/kernel/{osrelease,version}` 接到 SUSFS uname 缓冲，与 `uname(2)` 保持一致 |
 | `scripts/power-tune.sh` | 默认 governor 改 `schedutil`（含 verify 模式） |
 | `scripts/sched-tune.sh` | 应用 `scripts/sched-patches/*.patch`（幂等 + `git apply --check`；s4 已从默认列表移除） |
@@ -220,13 +275,18 @@ su -c 'sh /sdcard/Download/venus-selftest.sh'
 
 | 现象 | 原因 |
 |---|---|
+| **「安全 → 隐藏 SELinux 修改」灰掉 / 不可用** | `selinuxfs.c` 缺 `[SEL_ACCESS] = handle_sel_write_access`（FinaSU v1.8.2 的 Kbuild grep 检测五项，缺一即灰）；本树已补齐 |
+| **`adb shell su` 返回 `uid=2000(shell)`** | FinaSU v1.8.2 默认 `allow_shell=false` + `shell_su_adb_only`；CI 已 patch `allow_shell=true` + `allowed_for_su` 放行 uid 2000 |
+| **刷入后直接进 fastboot** | 2.4 的 SELinux 改动若直接改全局函数（`string_to_context_struct` / `security_compute_av_user`）会污染 init 早期路径；必须用新增独立函数（本树已按上游结构实现） |
+| **卡一屏（开机 logo 卡死）** | 挂载前缀过滤在 `namespace_lock` 内用 `GFP_KERNEL` + `d_path()` 死锁；已移除实际过滤。其余卡一屏优先看下面两条 |
 | 卡第一屏 / 黑屏重启 | 内核树 hook 调用点来自 v1.2.1 时代，却拼了 master 的实现（签名、符号名全对不上） |
 | 卡小米 logo（recovery 可进、非 panic） | 默认 governor 设了 `schedutil` 却没应用 `pelt-force` 补丁：WALT util 信号路径早期挂死 → 应用 PELT 补丁，或回退 `conservative`/`performance` |
 | FinaSU 报「获取 Root 失败」 | `/data/adb/ksud` 缺失 + Android 16 seccomp 拦 reboot syscall → 内核 fallback + AK3 内置 ksud 双保险 |
 | 升级管理器后空载功耗升高（~2.6W，且 `avc` / `ksu54` 日志都不多） | 设备上的旧版 ksud 与新版管理器版本不匹配，后台反复重试 → 本仓库包默认内嵌匹配版本、刷入即覆盖；手动：`su -c 'rm -f /data/adb/ksud /data/adb/ksu/bin/ksud'` 后由管理器重装 |
 | 刷完首次开机模块全失效、root 正常，重启两次才恢复 | 用了 `embed_ksud=false`：首次开机没有 ksud，模块（依赖 ksud 的 post-fs-data overlay 挂载）全部未加载；管理器装好匹配版本后需再重启一到两次。默认 `embed_ksud=true` 不会出现 |
-| SUSFS 页只读 / `unknown_protocol` | 内核汇报的版本字符串 ≠ `v2.3.0` → `susfs-version.sh` 对齐（v2.1.0 内核可如实汇报） |
-| 管理器不识别 / 全功能不可用 | 管理器 APK 与内核内嵌签名/版本不对应（v1.2.1 内核不能配新 APK） |
+| SUSFS 页只读 / `unknown_protocol` | 内核汇报的版本字符串 ≠ `v2.4.0` → `susfs-version.sh` 对齐（兼容任意 `vX.Y.Z`） |
+| 管理器不识别 / 全功能不可用 | 管理器 APK 与内核内嵌签名/版本不对应（本包要求 FinaSU v1.8.2 管理器） |
+| SUSFS 页面「隐藏模块名称 / 隐藏挂载前缀」不可用 | 管理器通过 `/proc/susfs_hide_*` 节点探测；builtin 已补节点（0666）。隐藏模块过滤真实生效，挂载前缀仅显示 |
 | 春秋探测器报「zygote 有 selinuxfs 权限」 | 对 `/sys/fs/selinux/access` 的写没有按原生语义返回 `EACCES`（用了 `-EINVAL` 或随机化 type） |
 | 春秋探测器报 `direct syscall and libc views disagree` | 对特权域也一律拒绝 → 只对非特权域拒绝 |
 | 春秋报 `system_server execmem` / `zygote -> adb_data_file search` | type 层已拦住，探测器下探到 access 规则位 → `ksu54_mask_avd()` 掩码 |
@@ -255,6 +315,7 @@ su -c 'sh /sdcard/Download/venus-selftest.sh'
 .github/workflows/     CI 定义
 scripts/               构建、功耗调优与 AK3 脚本
   sched-patches/       schedutil / cpu-boost / WALT 补丁
+  stability-patches/   f2fs / hrtimer / rt / erofs / zram backport
 README.md              本文档
 LICENSE                许可证
 ```
@@ -266,14 +327,15 @@ LICENSE                许可证
 | 贡献者 | 贡献 |
 |---|---|
 | **@cvbyisme** | 项目发起、内核 fork 维护、构建与实机验证 |
-| **@LuNanzhi**（仓库共创者） | 关键贡献：preflight 兼容层思路、bugreport 定位、AK3 内置 ksud 可行路线与成功设备取证、功耗调优方案与实机二分 |
+| **@LuNanzhi**（仓库共创者） | 关键贡献：preflight 兼容层思路、bugreport 定位、AK3 内置 ksud 可行路线与成功设备取证、功耗调优方案与实机二分、SUSFS 2.4.0 全功能移植与实机排错 |
 | 肥鱼和鸡皮体 | 代码实现、CI 调试、文档撰写 |
 
 ---
 
 ## 参考仓库
 
-- [LyraVoid/FinaSU](https://github.com/LyraVoid/FinaSU) —— root 实现
+- [LyraVoid/FinaSU](https://github.com/LyraVoid/FinaSU) —— root 实现（v1.8.2）
+- [simonpunk/susfs4ksu](https://gitlab.com/simonpunk/susfs4ksu) —— SUSFS 上游（v2.4.0 pin `ec03d0c`）
 - [MiYume0721/android_kernel_xiaomi_sm8350_miyume](https://github.com/MiYume0721/android_kernel_xiaomi_sm8350_miyume) —— 内核基线
 - [osm0sis/AnyKernel3](https://github.com/osm0sis/AnyKernel3) —— AK3
 
@@ -282,9 +344,10 @@ LICENSE                许可证
 
 ## 注意（很重要）
 
-- 从 **FinaSU 管理器**  App 内刷写时，刷写器用 `magiskboot` 直接 patch boot 分区，**不执行 `update-binary`** —— 所以 AK3 脚本（含 ksud 清理）只在 **TWRP和KF** 下生效。
+- 从 **FinaSU 管理器** App 内刷写时，刷写器用 `magiskboot` 直接 patch boot 分区，**不执行 `update-binary`** —— 所以 AK3 脚本（含 ksud 清理）只在 **TWRP和KF** 下生效。
 - 刷 boot 分区不会清掉 `/data/adb/ksud`，所以要更新或删除 ksud 必须靠 AK3 脚本（TWRP 刷入）或手动命令。
 - 当前默认**内嵌匹配版本 ksud**：刷入时直接覆盖设备旧版，不存在「无 ksud 空窗」，模块第一次开机即正常；内核侧 `ksu-su-fallback` 仍然保留作为兜底。若手动选 `embed_ksud=false`，刷入时会删除旧版 ksud，首次开机模块会失效，管理器装好 ksud 后需重启两次恢复。
+- **SUSFS 2.4.0 协议要求管理器为 FinaSU v1.8.2**；旧版管理器会显示「不支持 / 未知协议」。
 
 ---
 
