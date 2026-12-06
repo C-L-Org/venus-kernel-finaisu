@@ -71,6 +71,10 @@ jobs:
           # which blocks 'adb shell su' entirely (allowlist never grants shell).
           sed -i 's/^bool allow_shell = false;$/bool allow_shell = true;/' kernel/KernelSU/kernel/core/init.c
           grep -n "allow_shell" kernel/KernelSU/kernel/core/init.c | head -3
+          # venus: FinaSU v1.8.2 added shell-su extra checks (allow_shell + shell_su_adb_only +
+          # is_adbd sid cache). Allow uid 2000 directly in allowed_for_su so adb shell su works.
+          sed -i 's/    return is_manager() || ksu_is_allow_uid_for_current(current_uid().val);/    return is_manager() || current_uid().val == 2000 || ksu_is_allow_uid_for_current(current_uid().val);/' kernel/KernelSU/kernel/supercall/perm.c
+          grep -n "allowed_for_su" kernel/KernelSU/kernel/supercall/perm.c | head -3
 
       - name: Patch FinaSU Inline sucompat (basename match + kernel fd exec)
         run: |
