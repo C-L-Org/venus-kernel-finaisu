@@ -7,7 +7,7 @@
 >
 > ⚠️刷机风险自负，你应该知道你在做什么
 
-**最新稳定版：`ak3-susfs-16`** —— SUSFS 2.4.0 全功能移植 + FinaSU v1.8.2（2026-12-06）
+**最新稳定版：`ak3-susfs-17`** —— FinaSU **v1.8.3** + **venus 专用 UCSI/PD 驱动移植（充电修复）** + SUSFS 2.4.0 全功能移植（2026-12-07）
 
 ---
 
@@ -33,7 +33,7 @@
 2. 进 **TWRP** 刷入或者 APP 刷入
 3. 重启，打开 FinaSU —— 首屏显示 **「工作中」** 即完成
 
-**管理器版本要对上**：内核编入的是 FinaSU 的管理器签名与协议版本（v1.8.2 + SUSFS v2.4.0 协议），管理器 APK 与内核不匹配时会表现为「不识别 / 只读 / 不支持」。
+**管理器版本要对上**：内核编入的是 FinaSU 的管理器签名与协议版本（v1.8.3 + SUSFS v2.4.0 协议），管理器 APK 与内核不匹配时会表现为「不识别 / 只读 / 不支持」。
 
 ---
 
@@ -203,6 +203,30 @@ v2.4.0 起 SELinux hide 的 native hooks 走 `security/selinux/{services,hooks,s
 >
 > **已验证的缺陷**：s01 对应的 `node_write` 缺锁在 `tracepoint` 树上**代码级确认存在**（`f2fs_need_inode_block_update()` 只持 `nat_tree_lock`）。
 
+### 九、venus 专用 UCSI/PD 驱动移植（ak3-susfs-17）
+
+**问题**：本树 `drivers/usb/typec/ucsi/ucsi_glink.c` 是通用版（17,310 B），缺少小米私有 PD 协商逻辑。表现为：
+
+```
+typec_mode 只报 "Source attached (default current)"
+/sys/class/qcom-battery/pd_verifed = 0
+/sys/class/qcom-battery/adapter_id  = 00000000
+usb input_current_limit             = 500000（被压在 USB 默认 0.5 A）
+```
+
+**移植**：改用 [`hushangda/android_kernel_xiaomi_sm8350_venus`](https://github.com/hushangda/android_kernel_xiaomi_sm8350_venus) `main`（同为 5.4.302）的版本（20,358 B），由 `scripts/venus-tune.sh` 在构建时应用（补丁 `scripts/venus-patches/v01-ucsi-glink.patch`）：
+
+| 新增 | 作用 |
+|---|---|
+| PMIC GLINK 状态机保护（`removing` / `ready` / `PMIC_GLINK_STATE_DOWN`） | 避免 ADSP 未就绪时 UCSI 通信失败 → PD 协商不上 |
+| `pr_cmd` / `dr_cmd` 改为 per-device | 修多实例竞争（原为 static 全局） |
+| **小米私有 PR/DR 角色互换**（`UCSI_SET_PDR` / `UCSI_SET_UOR`） | 小米 55W / PPS 快充的协商前提 |
+| `MI SMART INTERCHG` 日志 | 互换流程可观测 |
+
+配套 `ucsi.h` / `ucsi.c` / `Makefile` / `Kconfig` 与本树**字节级一致**，属纯 `.c` 替换；`git apply --check` 正反向均通过，CI 门禁 `venus-tune verify: PASS`。
+
+> ⚠️ 注意：即使 PD 协商成功，若电池温度高（>45 °C）或后台负载重，仍会触发 `thermal-level 15/16` 把电流压到 0.4 A 级 —— 那是热限流，与 PD 无关。
+
 ### 八、SUSFS Inline 实验（已归档，勿用于发布）
 
 Inline 直调后端（`CONFIG_KSU_HOOK_SUSFS_INLINE=y`）已被上游标记为 **archived**（`65dae10 docs: mark Inline backend as archived (Tracepoint only)`）。`venus_defconfig` 现为 **Tracepoint 默认后端**（与 `ak3-susfs-15` 稳定版一致）。
@@ -329,6 +353,7 @@ LICENSE                许可证
 |---|---|
 | **@cvbyisme** | 项目发起、内核 fork 维护、构建与实机验证 |
 | **@LuNanzhi**（仓库共创者） | 关键贡献：preflight 兼容层思路、bugreport 定位、AK3 内置 ksud 可行路线与成功设备取证、功耗调优方案与实机二分、SUSFS 2.4.0 全功能移植与实机排错 |
+| **@hushangda** | **关键上游贡献**：venus 专用 `ucsi_glink.c`（PD / 小米 PR-DR 互换）、5 项稳定性 backport（f2fs NAT 锁、hrtimer hotplug、RT self-IPI、erofs atomic、zram 写回锁）、以及 venus 6.18.65 移植，均为其仓库成果 |
 | 肥鱼和鸡皮体 | 代码实现、CI 调试、文档撰写 |
 
 ---
