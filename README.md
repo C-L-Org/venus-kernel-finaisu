@@ -363,6 +363,7 @@ LICENSE                许可证
 - [simonpunk/susfs4ksu](https://gitlab.com/simonpunk/susfs4ksu) —— SUSFS 上游（v2.4.0 pin `ec03d0c`）
 - [MiYume0721/android_kernel_xiaomi_sm8350_miyume](https://github.com/MiYume0721/android_kernel_xiaomi_sm8350_miyume) —— 内核基线
 - [osm0sis/AnyKernel3](https://github.com/osm0sis/AnyKernel3) —— AK3
+- [hushangda/android_kernel_xiaomi_sm8350_venus](https://github.com/hushangda/android_kernel_xiaomi_sm8350_venus) —— venus 同源内核（5.4.302 `main` / 6.18.65 `6.18`）：本项目的 `ucsi_glink.c`（PD + 小米 PR/DR 互换）、5 项稳定性 backport 与 venus 6.18 移植均取自该仓库
 
 
 ---
