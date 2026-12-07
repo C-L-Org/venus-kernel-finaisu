@@ -14,7 +14,7 @@ on:
       kernel_ref:
         description: 'kernel source ref (tracepoint = ONLY supported backend; inline-* branches are archived experiments, do not use for release)'
         required: false
-        default: 'tracepoint'
+        default: 'main'
       disable_preinit:
         description: 'Disable KSU preinit runner (compiled in, off at runtime; default on for 5.4 Inline stability)'
         required: false
