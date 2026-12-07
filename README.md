@@ -360,7 +360,7 @@ LICENSE                许可证
 
 ## 参考仓库
 
-- [LyraVoid/FinaSU](https://github.com/LyraVoid/FinaSU) —— root 实现（v1.8.2）
+- [LyraVoid/FinaSU](https://github.com/LyraVoid/FinaSU) —— root 实现（v1.8.3）
 - [simonpunk/susfs4ksu](https://gitlab.com/simonpunk/susfs4ksu) —— SUSFS 上游（v2.4.0 pin `ec03d0c`）
 - [MiYume0721/android_kernel_xiaomi_sm8350_miyume](https://github.com/MiYume0721/android_kernel_xiaomi_sm8350_miyume) —— 内核基线
 - [osm0sis/AnyKernel3](https://github.com/osm0sis/AnyKernel3) —— AK3
