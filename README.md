@@ -7,7 +7,7 @@
 >
 > ⚠️刷机风险自负，你应该知道你在做什么
 
-**最新稳定版：`ak3-susfs-17`** —— FinaSU **v1.8.3** + **venus 专用 UCSI/PD 驱动移植（充电修复）** + SUSFS 2.4.0 全功能移植（2026-12-07）
+**最新稳定版：`ak3-susfs-18`** —— SUSFS **2.4.0 全功能** + FinaSU **v1.8.3** + **venus 专用 UCSI/PD 驱动移植（充电修复）**（2026-12-07）
 
 ---
 
@@ -226,6 +226,8 @@ usb input_current_limit             = 500000（被压在 USB 默认 0.5 A）
 配套 `ucsi.h` / `ucsi.c` / `Makefile` / `Kconfig` 与本树**字节级一致**，属纯 `.c` 替换；`git apply --check` 正反向均通过，CI 门禁 `venus-tune verify: PASS`。
 
 > ⚠️ 注意：即使 PD 协商成功，若电池温度高（>45 °C）或后台负载重，仍会触发 `thermal-level 15/16` 把电流压到 0.4 A 级 —— 那是热限流，与 PD 无关。
+
+> **分支对调的坑（ak3-susfs-17 → 18）**：17 构建时内核仓库 `tracepoint` 分支被重置到 12-04 的旧提交（`84d6bdb1`，SUSFS 2.3.0），而 CI 默认 `kernel_ref=tracepoint`，导致 17 实际编入旧内核 —— 管理器会显示「隐藏模块名称 / 隐藏挂载前缀 / AVC 伪装 / UID 探测屏蔽」不可用。18 已把 CI 默认改为 `kernel_ref=main`（`788ccf66`，SUSFS 2.4 全功能），并把 `tracepoint` 指回该提交。
 
 ### 八、SUSFS Inline 实验（已归档，勿用于发布）
 
