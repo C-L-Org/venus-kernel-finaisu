@@ -61,7 +61,7 @@ jobs:
         run: |
           bash ci/scripts/sched-tune.sh "$PWD/kernel"
 
-      - name: Venus driver port (ucsi_glink: PMIC GLINK guards + MI PR/DR swap)
+      - name: "Venus driver port (ucsi_glink PMIC GLINK guards + MI PR DR swap)"
         run: |
           bash ci/scripts/venus-tune.sh "$PWD/kernel"
 
