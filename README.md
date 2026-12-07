@@ -353,7 +353,6 @@ LICENSE                许可证
 |---|---|
 | **@cvbyisme** | 项目发起、内核 fork 维护、构建与实机验证 |
 | **@LuNanzhi**（仓库共创者） | 关键贡献：preflight 兼容层思路、bugreport 定位、AK3 内置 ksud 可行路线与成功设备取证、功耗调优方案与实机二分、SUSFS 2.4.0 全功能移植与实机排错 |
-| **@hushangda** | **关键上游贡献**：venus 专用 `ucsi_glink.c`（PD / 小米 PR-DR 互换）、5 项稳定性 backport（f2fs NAT 锁、hrtimer hotplug、RT self-IPI、erofs atomic、zram 写回锁）、以及 venus 6.18.65 移植，均为其仓库成果 |
 | 肥鱼和鸡皮体 | 代码实现、CI 调试、文档撰写 |
 
 ---
