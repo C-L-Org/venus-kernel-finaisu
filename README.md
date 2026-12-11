@@ -7,7 +7,7 @@
 >
 > ⚠️刷机风险自负，你应该知道你在做什么
 
-**最新稳定版：`ak3-susfs-19`** —— SUSFS **2.4.0 全功能** + FinaSU **v1.8.3** + **UCSI/PD 充电修复** + **SUSFS proc 读取死循环修复**（2026-12-07）
+**最新稳定版：`ak3-susfs-20`** —— SUSFS **2.4.0 全功能** + FinaSU **v2.0.0** + **UCSI/PD 充电修复** + **SUSFS proc 读取死循环修复**（2026-12-11）
 
 ---
 
@@ -228,6 +228,8 @@ usb input_current_limit             = 500000（被压在 USB 默认 0.5 A）
 > ⚠️ 注意：即使 PD 协商成功，若电池温度高（>45 °C）或后台负载重，仍会触发 `thermal-level 15/16` 把电流压到 0.4 A 级 —— 那是热限流，与 PD 无关。
 
 > **proc 读取死循环（ak3-susfs-19 修复）**：`fs/susfs.c` 的 `susfs_hide_modules_proc_read` / `susfs_hide_mounts_proc_read` 缺 `*ppos += ret`，导致用户态每次 `read()` 都拿到相同内容 → `cat /proc/susfs_hide_modules` 无限刷屏、管理器读列表卡死（表现为「隐藏模块名称 / 隐藏挂载前缀」显示不可用）。修复补丁：`scripts/venus-patches/v02-susfs-proc-ppos.patch`。
+
+> **FinaSU 版本与内核（ak3-susfs-19 → 20）**：逐文件比对 v1.8.3 / v1.8.4 / v2.0.0 的 8 个关键内核文件（`kernel/Kbuild`、`core/init.c`、`supercall/perm.c`、`hook/lsm_hook.c`、`hook/setuid_hook.c`、`uapi/feature.h`、`uapi/ksu.h`、`extension/susfs.c`），**三者 md5 全部一致** —— v1.8.4 与 v2.0.0 均为 Manager/ksud 更新。`ak3-susfs-20` 仅把内核自报版本串从 `v1.8.3-562c7719` 更新为 **`v2.0.0-ca5a410`**，功能与 ak3-susfs-19 一致。管理器请单独安装 v2.0.0 APK。
 
 > **分支对调的坑（ak3-susfs-17 → 18）**：17 构建时内核仓库 `tracepoint` 分支被重置到 12-04 的旧提交（`84d6bdb1`，SUSFS 2.3.0），而 CI 默认 `kernel_ref=tracepoint`，导致 17 实际编入旧内核 —— 管理器会显示「隐藏模块名称 / 隐藏挂载前缀 / AVC 伪装 / UID 探测屏蔽」不可用。18 已把 CI 默认改为 `kernel_ref=main`（`788ccf66`，SUSFS 2.4 全功能），并把 `tracepoint` 指回该提交。
 
