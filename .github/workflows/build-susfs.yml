@@ -282,8 +282,8 @@ jobs:
             fi
           fi
 
-          # 内核版本后缀：5.4.302-Neko-CL-<日期>-<随机>
-          NEKO_VER="qgki-nekocl1212111"
+          # 内核版本后缀：5.4.302-qgki-nekocl<MMDD><run_number>
+          NEKO_VER="qgki-nekocl$(date +%-m%d)${GITHUB_RUN_NUMBER}"
           echo "NEKO_VER=$NEKO_VER" >> $GITHUB_ENV
           echo "kernel localversion: -$NEKO_VER"
 
