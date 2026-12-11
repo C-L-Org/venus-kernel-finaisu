@@ -233,15 +233,13 @@ usb input_current_limit             = 500000（被压在 USB 默认 0.5 A）
 
 > **分支对调的坑（ak3-susfs-17 → 18）**：17 构建时内核仓库 `tracepoint` 分支被重置到 12-04 的旧提交（`84d6bdb1`，SUSFS 2.3.0），而 CI 默认 `kernel_ref=tracepoint`，导致 17 实际编入旧内核 —— 管理器会显示「隐藏模块名称 / 隐藏挂载前缀 / AVC 伪装 / UID 探测屏蔽」不可用。18 已把 CI 默认改为 `kernel_ref=main`（`788ccf66`，SUSFS 2.4 全功能），并把 `tracepoint` 指回该提交。
 
-### 八、SUSFS Inline 实验（已归档，勿用于发布）
+### 八、SUSFS Inline 实验（run111 已验证提权，路径隐藏修复待验证）
 
-Inline 直调后端（`CONFIG_KSU_HOOK_SUSFS_INLINE=y`）已被上游标记为 **archived**（`65dae10 docs: mark Inline backend as archived (Tracepoint only)`）。`venus_defconfig` 现为 **Tracepoint 默认后端**（与 `ak3-susfs-15` 稳定版一致）。
+Inline 直调后端使用 `CONFIG_KSU_HOOK_SUSFS_INLINE=y`。历史上 Inline 下 `su -c id` 曾返回 UID 2000；2026-12-12 的 **run111** 测试包已在 Termux 实测 `su` → `uid=0(root)`、SELinux context `u:r:ksu:s0`，证明 su 提权链路恢复。
 
-**实测问题（历史）**：Inline 下 `adb shell su` 失效 —— `su -c id` 返回 `uid=2000(shell)`；dmesg 显示 sucompat 执行（`direct exec su -> ksud (fd)`）、ksud 启动（`ksu fd installed`），但最终 uid 未提升。推测与 Inline fd-exec 路径和 `NO_NEW_PRIVS` / `TIF_KSU_DISABLE_ESCAPE_WITH_ROOT` 交互有关；FinaSU v1.8.2 的 Inline sucompat 还带 `inline_ksud_exists()`（`kern_path` 查 `/data/adb/ksud`）等额外检查，排查成本高。
+**路径修复与隐藏性仍在验证中**：后续针对 `fs/open.c` / `fs/stat.c` 的修订目标是避免改写调用者提供的路径，并保留普通 exec 的 SUSFS 跳过行为与既有 su 授权检查。run112 正在验证；在构建及隐藏性回归通过前，Inline 仍是实验后端，不作默认发布配置。
 
-**结论**：发布线固定 **Tracepoint**；`kernel_ref` 参数里 `inline-*` 分支仅作实验，禁止出包。Inline 修复记录：[docs/inline-su-issue.md](docs/inline-su-issue.md)。
-
-
+发布线继续使用 Tracepoint；实验构建显式指定 `kernel_ref=inline-exp-su-uid2000`。修复记录：[docs/inline-su-issue.md](docs/inline-su-issue.md)。
 ---
 
 ## 构建
