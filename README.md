@@ -7,7 +7,7 @@
 >
 > ⚠️刷机风险自负，你应该知道你在做什么
 
-**最新稳定版：`ak3-susfs-20`** —— SUSFS **2.4.0 全功能** + FinaSU **v2.0.0** + **UCSI/PD 充电修复** + **SUSFS proc 读取死循环修复**（2026-12-11）
+**最新稳定版：`ak3-susfs-21`** —— FinaSU **v2.0.2** + **Inline 后端转正** + **SUSFS 路径隐藏修复（v04）** + 充电/稳定性修复（2026-12-12）
 
 ---
 
@@ -247,8 +247,30 @@ Inline 直调后端使用 `CONFIG_KSU_HOOK_SUSFS_INLINE=y`。历史上 Inline �
 
 **为什么旧补丁必然拿不到 root**：应用（Termux）先 `access()` / `stat()` 探测 `/system/bin/su`，旧补丁把应用自己那块字符串改成了 `/system/bin/sh`；应用随后拿**已被改写**的路径去 `execve()`，实际执行的是普通 shell —— 于是「su 有输出、UID 不变」，dmesg 里连 sucompat 都看不到。修复后探测只在内核侧替换查询目标，调用者路径保持原样。
 
-**边界**：发布线仍为 Tracepoint，Inline 只用于实验构建（`kernel_ref=inline-exp-su-uid2000`）；SUSFS 路径隐藏与整体隐藏性回归仍在持续验证，未通过前不把默认后端切到 Inline。修复记录：[docs/inline-su-issue.md](docs/inline-su-issue.md)。
+**边界（ak3-susfs-21 起更新）**：`venus_defconfig` 已切到 `CONFIG_KSU_HOOK_SUSFS_INLINE=y`，**Inline 成为默认后端**；`ak3-susfs-21` 已实机验证开机 / `su` / SUSFS 路径隐藏。回滚包为 `ak3-susfs-20`（Tracepoint）。修复记录：[docs/inline-su-issue.md](docs/inline-su-issue.md)。
 ---
+
+### 十、SUSFS 路径隐藏修复（v04，ak3-susfs-21 起）
+
+**问题**：`susfs_is_inode_sus_path()` 第一行要求 `susfs_is_current_proc_umounted_app()`
+（`test_thread_flag(TIF_PROC_UMOUNTED) && uid>=10000`）。该 TIF **只由 `sus_mount` 设置**，
+而配置里 `mount_prefixes` 为空时它**从未置位** → 路径隐藏对所有进程失效：
+
+```
+dmesg: re-flag AS_FLAGS_SUS_PATH on '/data/adb'   ← inode 被标记了
+       ↓
+hook 里 susfs_is_inode_sus_path() → umounted_app=false → return false
+       ↓
+路径未被隐藏（检测工具能访问）
+```
+
+**修复**（对齐上游 v2.4 语义）：判据改为 `susfs_is_current_app_uid()`（仅 `uid % 100000 >= 10000`），
+保留 per-inode uid 对比（`is_i_uid_not_allowed`）与独立 FUSE 分支。补丁：`scripts/venus-patches/v04-sus-path-no-tif.patch`。
+
+**验证**：普通 app 视角（如 MT 管理器关闭 root 模式）访问 `/data/adb`、
+`/storage/emulated/0/Download/advanced` 均返回 ENOENT；su / system_server（uid < 10000）不受影响。
+
+**风险**：低 —— 只影响被标记的 4 个路径，开机关键进程（uid 0/1000/1013）不在影响范围。
 
 ## 构建
 
