@@ -141,7 +141,7 @@ new_body = """    /*
 
         if (!ksu_cred) {
             /* prepare_creds() failed at init; never override with NULL. */
-            pr_warn("sucompat: ksu_cred is NULL, skip fd-exec\n");
+            pr_warn("sucompat: ksu_cred is NULL, skip fd-exec\\n");
             put_unused_fd(tmp_fd);
             goto out;
         }
