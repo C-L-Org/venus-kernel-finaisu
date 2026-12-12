@@ -24,4 +24,41 @@ for p in $PATCHES; do
         git -C "$KERNEL_DIR" apply "$PATCH_DIR/$p" && echo "venus: applied $p" || FAIL=1
     else echo "::error::$p does not apply (kernel tree drift?)"; FAIL=1; fi
 done
+
+# ---- 内核配置层调优(B 档) ----
+# 沿用 2026-11-07 run30 卡顿排查结论(原先散落在 .github/workflows/build-susfs.yml 里,
+# 随 master 分支一起弃用)：
+#   1) 内核树 CONFIG_LRU_GEN=y 但 LRU_GEN_ENABLED 未开 => MGLRU 实际没有生效
+#   2) INIT_ON_ALLOC_DEFAULT_ON=y 使每次分配都清零, 高频分配场景有可见开销
+#   3) DEBUG_LIST 属调试期开销, 发布内核不需要
+# 这里改的是 arch/arm64/configs/venus_defconfig, 之后 make venus_defconfig 会自然带进
+# out/.config, 不再依赖 workflow 里手写 ./scripts/config。
+# 取舍说明：关 INIT_ON_ALLOC / DEBUG_LIST 会牺牲对应 hardening, 属于性能换安全,
+# 若某天要回退, 删掉下面四条 --enable/--disable 即可。
+DEFCONFIG="$KERNEL_DIR/arch/arm64/configs/venus_defconfig"
+if [ -f "$DEFCONFIG" ]; then
+    if [ "$MODE" = "verify" ]; then
+        grep -qx 'CONFIG_LRU_GEN_ENABLED=y' "$DEFCONFIG" \
+            || { echo "::error::CONFIG_LRU_GEN_ENABLED=y missing in venus_defconfig (MGLRU 未生效)"; FAIL=1; }
+        grep -qx 'CONFIG_INIT_ON_ALLOC_DEFAULT_ON=y' "$DEFCONFIG" \
+            && { echo "::error::CONFIG_INIT_ON_ALLOC_DEFAULT_ON=y still enabled"; FAIL=1; }
+        grep -qx 'CONFIG_DEBUG_LIST=y' "$DEFCONFIG" \
+            && { echo "::error::CONFIG_DEBUG_LIST=y still enabled"; FAIL=1; }
+        echo "venus-tune config gate: checked"
+    else
+        if [ -x "$KERNEL_DIR/scripts/config" ]; then
+            "$KERNEL_DIR/scripts/config" --file "$DEFCONFIG" \
+                --enable LRU_GEN \
+                --enable LRU_GEN_ENABLED \
+                --disable INIT_ON_ALLOC_DEFAULT_ON \
+                --disable DEBUG_LIST \
+                && echo "venus-tune: MGLRU enabled, init_on_alloc/DEBUG_LIST off (venus_defconfig)"
+        else
+            echo "::warning::$KERNEL_DIR/scripts/config not executable, skip config tweaks"
+        fi
+    fi
+else
+    echo "::warning::$DEFCONFIG missing, skip config tweaks"
+fi
+
 [ "$FAIL" -eq 0 ] && echo "venus-tune $MODE: PASS" || exit 1
