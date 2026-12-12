@@ -1,7 +1,13 @@
 # Inline 后端 su 失效（uid 2000）分析与修复方案
-
-> 状态：**待验证**（Inline 已临时回退 Tracepoint，见 related PR/commit）
+> 状态：**已修复（run111 / run113 实测提权成功）**。修复提交：内核 `8a2881dc`（`fs/exec.c`、`fs/open.c`、`fs/stat.c`），分支 `inline-exp-su-uid2000`。
+> 发布线仍为 Tracepoint，Inline 只用于实验构建，尚未切换默认后端。
 > 触发版本：C-L-Org venus-kernel-finaisu run55+/内核 `5.4.302-Neko-CL-20261115-54950`
+
+## 结论（2026-12-12）
+两个缺陷叠加，缺一不可：
+
+1. **umounted 早退把 su 一起挡了** — `fs/exec.c` 的 `do_execveat_common()` 在 `CONFIG_KSU_SUSFS` 下只要当前进程被 SUSFS umount 就直接 `goto orig_flow`，被隐藏的应用（Termux）执行 `su` 时根本进不到 sucompat。修复：早退只对 basename 不是 `su` 的候选生效，`su` 仍进入 `ksu_handle_execveat()`，放行与否交给 sucompat 自身授权检查。
+2. **探测阶段改写调用者路径** — `fs/open.c`（`do_faccessat`）与 `fs/stat.c`（`vfs_statx`）在 `ksu_handle_faccessat()` / `ksu_handle_stat()` 命中后，用 `copy_to_user()` 把应用传入的 `/system/bin/su` **原地改成** `/system/bin/sh`。应用随后拿着被改写的字符串去 `execve()`，实际跑的是普通 shell，表现为「su 有输出但 uid 仍 2000」。修复：不再触碰用户内存，仅置 `ksu54_lookup_sh` 标记，改用 `kern_path("/system/bin/sh")` 做内核内查询替代。
 
 ## 现象
 
