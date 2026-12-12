@@ -139,6 +139,13 @@ new_body = """    /*
             goto out;
         }
 
+        if (!ksu_cred) {
+            /* prepare_creds() failed at init; never override with NULL. */
+            pr_warn("sucompat: ksu_cred is NULL, skip fd-exec\n");
+            put_unused_fd(tmp_fd);
+            goto out;
+        }
+
         old_cred = override_creds(ksu_cred);
         ksud_file = filp_open(KSUD_PATH, O_PATH, 0);
         revert_creds(old_cred);
