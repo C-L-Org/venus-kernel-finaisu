@@ -233,13 +233,21 @@ usb input_current_limit             = 500000（被压在 USB 默认 0.5 A）
 
 > **分支对调的坑（ak3-susfs-17 → 18）**：17 构建时内核仓库 `tracepoint` 分支被重置到 12-04 的旧提交（`84d6bdb1`，SUSFS 2.3.0），而 CI 默认 `kernel_ref=tracepoint`，导致 17 实际编入旧内核 —— 管理器会显示「隐藏模块名称 / 隐藏挂载前缀 / AVC 伪装 / UID 探测屏蔽」不可用。18 已把 CI 默认改为 `kernel_ref=main`（`788ccf66`，SUSFS 2.4 全功能），并把 `tracepoint` 指回该提交。
 
-### 八、SUSFS Inline 实验（run111 已验证提权，路径隐藏修复待验证）
+### 八、SUSFS Inline 实验（su UID 2000 已修复，run111/run113 实测提权）
 
-Inline 直调后端使用 `CONFIG_KSU_HOOK_SUSFS_INLINE=y`。历史上 Inline 下 `su -c id` 曾返回 UID 2000；2026-12-12 的 **run111** 测试包已在 Termux 实测 `su` → `uid=0(root)`、SELinux context `u:r:ksu:s0`，证明 su 提权链路恢复。
+Inline 直调后端使用 `CONFIG_KSU_HOOK_SUSFS_INLINE=y`。历史上 Inline 下 `su -c id` 只返回 `uid=2000(shell)`；该问题已修复并写入 `inline-exp-su-uid2000` 分支，**run111** 与 **run113** 均在 Termux 实测 `su` → `uid=0(root)`、SELinux context `u:r:ksu:s0`。
 
-**路径修复与隐藏性仍在验证中**：后续针对 `fs/open.c` / `fs/stat.c` 的修订目标是避免改写调用者提供的路径，并保留普通 exec 的 SUSFS 跳过行为与既有 su 授权检查。run112 正在验证；在构建及隐藏性回归通过前，Inline 仍是实验后端，不作默认发布配置。
+**修复内容（内核 commit `8a2881dc`，3 个文件）**
 
-发布线继续使用 Tracepoint；实验构建显式指定 `kernel_ref=inline-exp-su-uid2000`。修复记录：[docs/inline-su-issue.md](docs/inline-su-issue.md)。
+| 文件 | 修复前 | 修复后 |
+|---|---|---|
+| `fs/exec.c`（`do_execveat_common`） | Inline 下 `susfs_is_current_proc_umounted()` 直接 `goto orig_flow`，被 SUSFS 隐藏的应用（如 Termux）执行 `su` 时根本进不到 sucompat | umounted 早退只对**非 `su` 候选**生效；basename 为 `su` 时仍进入 `ksu_handle_execveat()`，是否放行交由 sucompat 自己的授权检查 |
+| `fs/open.c`（`do_faccessat`） | `ksu_handle_faccessat()` 命中后把 `/system/bin/su` **原地 `copy_to_user` 改写**成 `/system/bin/sh` | 不再触碰调用者内存：仅在内核内置 `ksu54_lookup_sh` 标记，随后用 `kern_path("/system/bin/sh")` 做查询替代 |
+| `fs/stat.c`（`vfs_statx`） | 同上，`ksu_handle_stat()` 命中后 `copy_to_user` 改写路径 | 同上，改为 `kern_path()` 内部查询 |
+
+**为什么旧补丁必然拿不到 root**：应用（Termux）先 `access()` / `stat()` 探测 `/system/bin/su`，旧补丁把应用自己那块字符串改成了 `/system/bin/sh`；应用随后拿**已被改写**的路径去 `execve()`，实际执行的是普通 shell —— 于是「su 有输出、UID 不变」，dmesg 里连 sucompat 都看不到。修复后探测只在内核侧替换查询目标，调用者路径保持原样。
+
+**边界**：发布线仍为 Tracepoint，Inline 只用于实验构建（`kernel_ref=inline-exp-su-uid2000`）；SUSFS 路径隐藏与整体隐藏性回归仍在持续验证，未通过前不把默认后端切到 Inline。修复记录：[docs/inline-su-issue.md](docs/inline-su-issue.md)。
 ---
 
 ## 构建
