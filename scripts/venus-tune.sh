@@ -24,4 +24,40 @@ for p in $PATCHES; do
         git -C "$KERNEL_DIR" apply "$PATCH_DIR/$p" && echo "venus: applied $p" || FAIL=1
     else echo "::error::$p does not apply (kernel tree drift?)"; FAIL=1; fi
 done
+
+# ---- 内核配置层调优(B 档, 最保守口径) ----
+# 2026-11-07 run30 卡顿排查结论里只采纳这一条：
+#   内核树 CONFIG_LRU_GEN=y 但 LRU_GEN_ENABLED 未开 => MGLRU 实际没有生效，
+#   仍在用传统两级 LRU，内存压力下回收抖动可能导致偶发卡顿。
+# 这里在 apply 模式打开 LRU_GEN_ENABLED，改的是 arch/arm64/configs/venus_defconfig，
+# 之后 make venus_defconfig 会自然带进 out/.config，不再依赖 workflow 手写 ./scripts/config。
+#
+# 明确不动 INIT_ON_ALLOC_DEFAULT_ON 与 DEBUG_LIST：
+#   前者是"分配即清零"的信息泄漏硬化，后者是链表完整性调试检查；关掉属于性能换安全，
+#   且本仓库没有实机对比数据支撑收益，等单独评估后再决定，verify 里只打印当前状态。
+DEFCONFIG="$KERNEL_DIR/arch/arm64/configs/venus_defconfig"
+if [ -f "$DEFCONFIG" ]; then
+    if [ "$MODE" = "verify" ]; then
+        grep -qx 'CONFIG_LRU_GEN_ENABLED=y' "$DEFCONFIG" \
+            || { echo "::error::CONFIG_LRU_GEN_ENABLED=y missing in venus_defconfig (MGLRU 未生效)"; FAIL=1; }
+        echo "venus-tune config gate: MGLRU enabled"
+        # 下面只是把当前 hardening 状态打出来，不作门禁
+        grep -qx 'CONFIG_INIT_ON_ALLOC_DEFAULT_ON=y' "$DEFCONFIG" \
+            && echo "::warning::INIT_ON_ALLOC_DEFAULT_ON=y 保持开启(硬化, 本轮不改)"
+        grep -qx 'CONFIG_DEBUG_LIST=y' "$DEFCONFIG" \
+            && echo "::warning::DEBUG_LIST=y 保持开启(调试检查, 本轮不改)"
+    else
+        if [ -x "$KERNEL_DIR/scripts/config" ]; then
+            "$KERNEL_DIR/scripts/config" --file "$DEFCONFIG" \
+                --enable LRU_GEN \
+                --enable LRU_GEN_ENABLED \
+                && echo "venus-tune: MGLRU enabled (venus_defconfig)"
+        else
+            echo "::warning::$KERNEL_DIR/scripts/config not executable, skip config tweaks"
+        fi
+    fi
+else
+    echo "::warning::$DEFCONFIG missing, skip config tweaks"
+fi
+
 [ "$FAIL" -eq 0 ] && echo "venus-tune $MODE: PASS" || exit 1
