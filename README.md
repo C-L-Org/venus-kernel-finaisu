@@ -1,4 +1,4 @@
-# venus-kernel-finaisu
+# venus-kernel-finasu
 
 > 小米 11（venus / SM8350）的 5.4 非 GKI 内核😋，内置了 [FinaSU](https://github.com/LyraVoid/FinaSU) 与 **SUSFS 2.4.0**。
 >
@@ -170,7 +170,7 @@ Inline 直调后端用 `CONFIG_KSU_HOOK_SUSFS_INLINE=y`。历史上 Inline 下 `
 
 ```sh
 curl -sL -o /sdcard/Download/venus-selftest.sh \
-  https://raw.githubusercontent.com/C-L-Org/venus-kernel-finaisu/main/scripts/venus-selftest.sh
+  https://raw.githubusercontent.com/C-L-Org/venus-kernel-finasu/main/scripts/venus-selftest.sh
 su -c 'sh /sdcard/Download/venus-selftest.sh'
 ```
 

@@ -16,7 +16,7 @@
 
 ### 仓库治理：分支清理 + FixedInfo.md 定为唯一更新日志
 时间：20261212
-修复内容及改动：1. 内核仓 `android_kernel_xiaomi_sm8350_miyume` 删除 4 个已被 main 完全包含的分支（`fix/inline-su-swap`、`inline-hooks`、`sync/upstream-run62-20261204`、`tracepoint`）；2. 构建仓 `venus-kernel-finaisu` 删除 7 个过期实验分支（`archive/backlight-experiments-20261128`、`build/finasu-latest-run62-20261204`、`build/run62-upstream-20261204`、`test/run62-nos4`、`test/selinux-hide-stock-susfs23-20261204`、`feat/finasu-1.5.0`、`docs/readme-refresh`）与 `upgrade/finasu-v2.0.2`（改动已备份成 2 个 patch）；3. README 精简重写（416 → 285 行，只描述现状），历史段落迁到本文件；4. 明确本文件为唯一更新日志场地，新条目加到最前面。
+修复内容及改动：1. 内核仓 `android_kernel_xiaomi_sm8350_miyume` 删除 4 个已被 main 完全包含的分支（`fix/inline-su-swap`、`inline-hooks`、`sync/upstream-run62-20261204`、`tracepoint`）；2. 构建仓 `venus-kernel-finasu` 删除 7 个过期实验分支（`archive/backlight-experiments-20261128`、`build/finasu-latest-run62-20261204`、`build/run62-upstream-20261204`、`test/run62-nos4`、`test/selinux-hide-stock-susfs23-20261204`、`feat/finasu-1.5.0`、`docs/readme-refresh`）与 `upgrade/finasu-v2.0.2`（改动已备份成 2 个 patch）；3. README 精简重写（416 → 285 行，只描述现状），历史段落迁到本文件；4. 明确本文件为唯一更新日志场地，新条目加到最前面。
 测试结果：删除前均核对了合并状态（`git rev-list --count origin/main..origin/<branch>` + `merge-base --is-ancestor`）或已有替代提交；未影响任何构建与 release 引用（无 tag 指向被删分支）。
 影响范围：仅仓库结构；`master` 暂留，待 MGLRU 进 main 并构建验证后删除。
 

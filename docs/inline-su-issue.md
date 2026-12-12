@@ -1,7 +1,7 @@
 # Inline 后端 su 失效（uid 2000）分析与修复方案
 > 状态：**已修复（run111 / run113 实测提权成功）**。修复提交：内核 `8a2881dc`（`fs/exec.c`、`fs/open.c`、`fs/stat.c`），分支 `inline-exp-su-uid2000`。
 > 发布线仍为 Tracepoint，Inline 只用于实验构建，尚未切换默认后端。
-> 触发版本：C-L-Org venus-kernel-finaisu run55+/内核 `5.4.302-Neko-CL-20261115-54950`
+> 触发版本：C-L-Org venus-kernel-finasu run55+/内核 `5.4.302-Neko-CL-20261115-54950`
 
 ## 结论（2026-12-12）
 两个缺陷叠加，缺一不可：
