@@ -48,6 +48,12 @@ if [ -f "$DEFCONFIG" ]; then
             && echo "::warning::DEBUG_LIST=y 保持开启(调试检查, 本轮不改)"
     else
         if [ -x "$KERNEL_DIR/scripts/config" ]; then
+            # 内核 defconfig 最后一行可能没有结尾换行，scripts/config 追加新符号时会直接
+            # 粘在上一行尾部（实测 CONFIG_SOCK_MAP=yCONFIG_LRU_GEN_ENABLED=y），
+            # 导致后续 grep '^CONFIG_LRU_GEN_ENABLED=y' 永远匹配不到。先补齐换行。
+            if [ -n "$(tail -c 1 "$DEFCONFIG")" ]; then
+                printf '\n' >> "$DEFCONFIG"
+            fi
             "$KERNEL_DIR/scripts/config" --file "$DEFCONFIG" \
                 --enable LRU_GEN \
                 --enable LRU_GEN_ENABLED \
