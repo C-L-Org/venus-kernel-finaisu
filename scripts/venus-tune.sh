@@ -11,7 +11,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PATCH_DIR="$SCRIPT_DIR/venus-patches"
 KERNEL_DIR="${1:?usage: venus-tune.sh <kernel_dir> [verify]}"
 MODE="${2:-apply}"
-PATCHES="v01-ucsi-glink.patch v02-susfs-proc-ppos.patch"
+PATCHES="v01-ucsi-glink.patch v02-susfs-proc-ppos.patch v03-exec-fd-leak.patch"
 is_applied() { git -C "$KERNEL_DIR" apply --check --reverse "$PATCH_DIR/$1" >/dev/null 2>&1; }
 FAIL=0
 for p in $PATCHES; do
